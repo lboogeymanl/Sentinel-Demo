@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sentinel — Voice Authentication</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#0a0e1a;--bg2:#111827;--bg3:#1a2235;--border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.14);--text:#e8eaf0;--muted:#7a8499;--accent:#3b82f6;--accent2:#1d4ed8;--green:#10b981;--red:#ef4444;--amber:#f59e0b;--mono:'Courier New',monospace}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;font-size:14px;line-height:1.6}
+  .grid-bg{position:fixed;inset:0;z-index:0;background-image:linear-gradient(rgba(59,130,246,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+  .container{max-width:900px;margin:0 auto;padding:2rem 1.5rem;position:relative;z-index:1}
+  header{display:flex;align-items:center;gap:16px;margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .logo{width:44px;height:44px;background:linear-gradient(135deg,#1d4ed8,#7c3aed);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+  header h1{font-size:22px;font-weight:700;letter-spacing:-0.5px}
+  header p{color:var(--muted);font-size:13px}
+  .badge{display:inline-flex;align-items:center;gap:5px;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.3);color:#60a5fa;border-radius:20px;padding:3px 10px;font-size:11px;margin-left:auto}
+  .dot{width:6px;height:6px;background:var(--green);border-radius:50%;animation:blink 2s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+  .mock-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);border-radius:10px;padding:10px 16px;margin-bottom:1rem;font-size:12px;color:#fcd34d;flex-wrap:wrap}
+  .toggle-wrap{position:relative;display:inline-block;width:36px;height:20px;cursor:pointer;flex-shrink:0}
+  .toggle-wrap input{opacity:0;width:0;height:0}
+  .toggle-slider{position:absolute;inset:0;background:var(--bg3);border:1px solid var(--border2);border-radius:20px;transition:0.2s}
+  .toggle-slider:before{content:'';position:absolute;width:14px;height:14px;left:2px;top:2px;background:var(--muted);border-radius:50%;transition:0.2s}
+  .toggle-wrap input:checked+.toggle-slider{background:rgba(245,158,11,0.25);border-color:rgba(245,158,11,0.5)}
+  .toggle-wrap input:checked+.toggle-slider:before{transform:translateX(16px);background:var(--amber)}
+
+  .tabs{display:flex;gap:4px;margin-bottom:1.5rem;background:var(--bg2);border-radius:10px;padding:4px;border:1px solid var(--border)}
+  .tab{flex:1;padding:8px;border:none;background:none;color:var(--muted);cursor:pointer;border-radius:7px;font-size:13px;font-weight:500;transition:all 0.2s}
+  .tab.active{background:var(--bg3);color:var(--text);border:1px solid var(--border2)}
+  .panel{display:none}.panel.active{display:block}
+
+  .card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:1.5rem;margin-bottom:1rem}
+  .card-title{font-size:13px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;color:var(--muted);margin-bottom:1rem}
+  .input-row{display:flex;gap:10px;margin-bottom:1rem;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:8px;border:1px solid var(--border2);background:var(--bg3);color:var(--text);font-size:13px;font-weight:500;cursor:pointer;transition:all 0.15s}
+  .btn:hover{background:var(--bg);border-color:rgba(255,255,255,0.25)}
+  .btn.danger{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.4);color:#fca5a5}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:white}
+  .btn.primary:hover{background:var(--accent2)}
+  .btn.primary:disabled{background:var(--bg3);border-color:var(--border);color:var(--muted);cursor:not-allowed}
+  .btn-full{width:100%;justify-content:center;padding:12px;font-size:14px}
+  .waveform{height:56px;display:flex;align-items:center;gap:3px;margin-bottom:1rem;background:var(--bg3);border-radius:10px;padding:0 12px;border:1px solid var(--border)}
+  .audio-preview{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:10px;margin-bottom:1rem}
+  .play-btn{width:30px;height:30px;border-radius:50%;background:var(--accent);border:none;color:white;cursor:pointer;flex-shrink:0;font-size:12px}
+  .audio-name{font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .error{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:#fca5a5;border-radius:8px;padding:10px 14px;font-size:12px;margin-top:10px}
+  .notice{background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);border-radius:8px;padding:10px 14px;font-size:11px;color:#93c5fd;margin-top:10px}
+  .link-btn{background:none;border:none;color:#fcd34d;cursor:pointer;font-size:11px;text-decoration:underline;padding:0}
+
+  .result-card{background:var(--bg2);border-radius:14px;padding:1.5rem;border:1px solid;margin-bottom:1rem;animation:fadeIn 0.3s ease}
+  .result-card.bonafide{border-color:rgba(16,185,129,0.4);background:linear-gradient(135deg,rgba(16,185,129,0.05),var(--bg2))}
+  .result-card.spoof{border-color:rgba(239,68,68,0.4);background:linear-gradient(135deg,rgba(239,68,68,0.05),var(--bg2))}
+  .verdict-row{display:flex;align-items:center;gap:14px;margin-bottom:1.25rem;padding-bottom:1.25rem;border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .verdict-icon{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+  .verdict-icon.bonafide{background:rgba(16,185,129,0.15)}
+  .verdict-icon.spoof{background:rgba(239,68,68,0.15)}
+  .verdict-label{font-size:22px;font-weight:700;letter-spacing:-0.5px}
+  .verdict-label.bonafide{color:var(--green)}.verdict-label.spoof{color:var(--red)}
+  .verdict-sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .confidence-ring{margin-left:auto;text-align:center}
+  .confidence-val{font-size:28px;font-weight:700;font-family:var(--mono)}
+  .confidence-val.bonafide{color:var(--green)}.confidence-val.spoof{color:var(--red)}
+  .confidence-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+  .metrics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:1.25rem}
+  .metric-chip{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+  .metric-chip .val{font-size:16px;font-weight:600;font-family:var(--mono)}
+  .metric-chip .lbl{font-size:10px;color:var(--muted);margin-top:2px}
+  .score-section{margin-bottom:10px}
+  .score-label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
+  .score-label span:last-child{font-family:var(--mono);font-weight:600}
+  .score-track{height:6px;background:var(--bg3);border-radius:3px;overflow:hidden}
+  .score-fill{height:100%;border-radius:3px;transition:width 0.7s cubic-bezier(0.4,0,0.2,1)}
+  .tail-box{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .tail-item .val{font-size:14px;font-family:var(--mono);font-weight:600}
+  .tail-item .lbl{font-size:10px;color:var(--muted);margin-top:2px}
+  .mock-result-note{background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;padding:8px 12px;font-size:11px;color:#fcd34d;margin-top:10px}
+
+  .step{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--border)}
+  .step:last-child{border-bottom:none}
+  .step-num{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+  .step-title{font-size:14px;font-weight:600;margin-bottom:3px}
+  .step-desc{font-size:12px;color:var(--muted);line-height:1.6}
+  .step-tag{display:inline-block;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);color:#fbbf24;font-size:10px;padding:1px 7px;border-radius:4px;margin-left:6px;vertical-align:middle;font-weight:600}
+
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+  .info-table{width:100%}
+  .info-table tr td{padding:5px 0;font-size:12px;border-bottom:1px solid var(--border)}
+  .info-table tr:last-child td{border-bottom:none}
+  .info-table td:first-child{color:var(--muted)}
+  .info-table td:last-child{text-align:right;font-family:var(--mono);font-size:11px;font-weight:600}
+  .code-block{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:14px;font-family:var(--mono);font-size:11px;line-height:1.8;color:#c9d1d9;overflow-x:auto}
+  .kw{color:#ff7b72}.fn{color:#d2a8ff}.st{color:#a5d6ff}.cm{color:#8b949e}
+  .deploy-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+  .deploy-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .deploy-card h4{font-size:13px;font-weight:600;margin-bottom:4px}
+  .deploy-card p{font-size:12px;color:var(--muted);line-height:1.5}
+  .deploy-cmd{margin-top:8px;background:var(--bg2);border-radius:6px;padding:6px 10px;font-family:var(--mono);font-size:11px;color:#a5d6ff}
+
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .spinner{display:inline-block;animation:spin 0.8s linear infinite}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes wave{from{transform:scaleY(0.3)}to{transform:scaleY(1)}}
+  @media(max-width:600px){.metrics-grid{grid-template-columns:repeat(2,1fr)}.two-col,.deploy-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="container">
+
+<header>
+  <div class="logo">🛡</div>
+  <div>
+    <h1>Sentinel</h1>
+    <p>Neural voice authentication — audio deepfake detection</p>
+  </div>
+  <div class="badge"><span class="dot"></span> WavLM Large · ASVspoof 2019</div>
+</header>
+
+<div class="mock-banner" id="mockBanner" style="display:none">
+  <span>⚠️ <strong>Mock demo mode.</strong> Results below are fixed and illustrative — not from your model.</span>
+  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+    <span style="font-size:11px;color:var(--muted)">Mock on</span>
+    <label class="toggle-wrap">
+      <input type="checkbox" id="mockToggle" onchange="toggleMock(this.checked)" checked>
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('demo')">Live Demo</button>
+  <button class="tab" onclick="switchTab('pipeline')">Architecture</button>
+  <button class="tab" onclick="switchTab('results')">Results & Deploy</button>
+</div>
+
+<!-- DEMO -->
+<div class="panel active" id="panel-demo">
+  <div class="card">
+    <div class="card-title">Audio Input</div>
+    <div class="waveform" id="waveform"></div>
+    <div class="input-row">
+      <button class="btn" id="recBtn" onclick="toggleRecord()">🎙 Record voice</button>
+      <button class="btn" onclick="document.getElementById('fileIn').click()">📂 Upload file</button>
+      <input type="file" id="fileIn" accept="audio/*" style="display:none" onchange="handleFile(event)">
+    </div>
+    <div id="audioPreview" style="display:none" class="audio-preview">
+      <button class="play-btn" id="playBtn" onclick="togglePlay()">▶</button>
+      <span class="audio-name" id="audioName">—</span>
+      <audio id="audioEl" onended="onAudioEnd()"></audio>
+    </div>
+    <button class="btn primary btn-full" id="analyzeBtn" onclick="analyze()" disabled>Analyze Voice</button>
+    <div id="errorBox" style="display:none" class="error"></div>
+    <div class="notice">
+      ⚡ Requires the Sentinel API server at <code>/api/analyze-audio</code>.
+      &nbsp;<button class="link-btn" id="mockHint" onclick="enableMock()">No server? Enable mock demo mode.</button>
+    </div>
+  </div>
+  <div id="resultArea"></div>
+</div>
+
+<!-- PIPELINE -->
+<div class="panel" id="panel-pipeline">
+  <div class="card">
+    <div class="card-title">Processing Pipeline</div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(59,130,246,0.15);color:#60a5fa">1</div>
+      <div>
+        <div class="step-title">Input preprocessing</div>
+        <div class="step-desc">Raw 16 kHz mono audio. Per-sample mean-centering and unit-variance normalization. Maximum 4-second window (64,000 samples). Cache integrity verified against raw FLAC files at every training epoch.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(16,185,129,0.15);color:#34d399">2</div>
+      <div>
+        <div class="step-title">IAIF-inspired physiological branch <span class="step-tag" style="background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.3);color:#34d399">ACTIVE</span></div>
+        <div class="step-desc">The current checkpoint uses an IAIF-inspired learned branch that processes the raw waveform to capture physiological speech cues — glottal closing-phase sharpness, cycle-to-cycle perturbation, and vocal effort patterns — that neural vocoders struggle to replicate faithfully. Full hand-engineered IAIF feature extraction, including explicit jitter, shimmer, NAQ, and H1-H2 harmonic difference, is planned as a future extension.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(139,92,246,0.15);color:#a78bfa">3</div>
+      <div>
+        <div class="step-title">WavLM Large backbone</div>
+        <div class="step-desc">24-layer transformer with 1024-dimensional hidden states (317M parameters). Permanently frozen weights prevent encoder collapse during fine-tuning. LayerFusion across all hidden states. MeanStd pooling produces a 3072-dimensional utterance embedding with pairwise cosine verified below 0.88 each epoch.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(245,158,11,0.15);color:#fbbf24">4</div>
+      <div>
+        <div class="step-title">SSL / IAIF fixed fusion</div>
+        <div class="step-desc">The stable demo checkpoint uses fixed fusion: 95% WavLM SSL embedding and 5% IAIF-inspired physiological embedding. Debiased pooling removes the common speech direction before head projection. Final embedding is L2-normalized to the unit hypersphere. Trainable gated fusion and auxiliary raw/spectrogram/GAT branches remain experimental and are not used in this checkpoint.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(239,68,68,0.15);color:#f87171">5</div>
+      <div>
+        <div class="step-title">AAM-Softmax classifier</div>
+        <div class="step-desc">Additive Angular Margin loss with 3 subcenters per class, scale=20, asymmetric margins (m_spoof=0.03, m_bonafide=0.005). Spoof tail cap loss suppresses high-scoring outliers. Primary metrics: EER and BPCER at strict FAR operating points (0.01%, 0.001%).</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div class="panel" id="panel-results">
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">Training Setup</div>
+      <table class="info-table">
+        <tr><td>Dataset</td><td>ASVspoof 2019 LA</td></tr>
+        <tr><td>Backbone</td><td>WavLM Large 317M</td></tr>
+        <tr><td>SSL status</td><td>Frozen (999 epochs)</td></tr>
+        <tr><td>Batch (bon + spo)</td><td>2576 + 2576</td></tr>
+        <tr><td>Optimizer</td><td>AdamW + AMP</td></tr>
+        <tr><td>Grad clip</td><td>max_norm 3.0</td></tr>
+        <tr><td>Head LR</td><td>2e-5</td></tr>
+        <tr><td>AAM subcenters</td><td>K = 3</td></tr>
+        <tr><td>AAM scale</td><td>20.0</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title">Best Checkpoint Results</div>
+      <table class="info-table">
+        <tr><td>EER</td><td style="color:var(--green)">0.24%</td></tr>
+        <tr><td>BPCER @ FAR=0.01%</td><td style="color:var(--green)">1.62%</td></tr>
+        <tr><td>Separation</td><td>0.269</td></tr>
+        <tr><td>B_mu (bonafide mean)</td><td>0.242</td></tr>
+        <tr><td>S_mu (spoof mean)</td><td>-0.028</td></tr>
+        <tr><td>Spoof p99</td><td>0.121</td></tr>
+        <tr><td>Score std</td><td>0.093</td></tr>
+        <tr><td>GLOBAL COS bon-spo</td><td>0.733</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Backend Integration</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Run alongside the HTML file. The frontend calls <code style="font-family:var(--mono)">/api/analyze-audio</code> automatically.</p>
+    <div class="code-block">
+<span class="cm"># pip install fastapi uvicorn torchaudio python-multipart</span>
+<span class="kw">from</span> fastapi <span class="kw">import</span> FastAPI, UploadFile
+<span class="kw">from</span> fastapi.middleware.cors <span class="kw">import</span> CORSMiddleware
+<span class="kw">import</span> torch, torchaudio, io
+
+app = <span class="fn">FastAPI</span>()
+app.<span class="fn">add_middleware</span>(CORSMiddleware, allow_origins=[<span class="st">"*"</span>], allow_methods=[<span class="st">"*"</span>])
+model = <span class="fn">load_sentinel_checkpoint</span>(<span class="st">"checkpoints/sentinel_v1_p1_iaif5_tailpolish_LA_best.pt"</span>)
+model.<span class="fn">eval</span>()
+
+<span class="fn">@app.post</span>(<span class="st">"/api/analyze-audio"</span>)
+<span class="kw">async def</span> <span class="fn">analyze</span>(audio: UploadFile):
+    data = <span class="kw">await</span> audio.<span class="fn">read</span>()
+    wav, sr = torchaudio.<span class="fn">load</span>(io.<span class="fn">BytesIO</span>(data))
+    <span class="kw">if</span> sr != 16000:
+        wav = torchaudio.functional.<span class="fn">resample</span>(wav, sr, 16000)
+    wav = wav.<span class="fn">mean</span>(0)[:64000]
+    <span class="kw">with</span> torch.<span class="fn">no_grad</span>():
+        score, sep = model.<span class="fn">infer</span>(wav.<span class="fn">unsqueeze</span>(0))
+    score = <span class="fn">float</span>(score)
+    <span class="kw">return</span> {<span class="st">"verdict"</span>:<span class="st">"BONAFIDE"</span> <span class="kw">if</span> score>0 <span class="kw">else</span> <span class="st">"SPOOF"</span>,<span class="st">"risk"</span>:<span class="st">"LOW"</span> <span class="kw">if</span> score>0 <span class="kw">else</span> <span class="st">"HIGH"</span>,
+            <span class="st">"confidence"</span>:<span class="fn">round</span>(<span class="fn">min</span>(99.9,<span class="fn">abs</span>(score)*250),1),<span class="st">"bonafide_score"</span>:score,
+            <span class="st">"spoof_score"</span>:-score,<span class="st">"sep"</span>:<span class="fn">float</span>(sep),<span class="st">"eer"</span>:0.24,<span class="st">"bpcer"</span>:1.62}
+
+<span class="cm"># uvicorn backend:app --port 8000</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Deployment</div>
+    <div class="deploy-row">
+      <div class="deploy-card">
+        <h4>🌐 Frontend — Vercel / GitHub Pages</h4>
+        <p>Single HTML file. No build step. Deploy in one command or push to any repo.</p>
+        <div class="deploy-cmd">vercel --prod sentinel_demo.html</div>
+        <div class="deploy-cmd" style="margin-top:4px">git push → GitHub Pages</div>
+      </div>
+      <div class="deploy-card">
+        <h4>⚡ Backend — GPU server</h4>
+        <p>WavLM Large needs ~4 GB VRAM. Hugging Face Spaces (free tier) or RunPod work well.</p>
+        <div class="deploy-cmd">huggingface-cli upload sentinel/</div>
+        <div class="deploy-cmd" style="margin-top:4px">RunPod RTX 3090 ≈ $0.20/hr</div>
+      </div>
+    </div>
+    <p style="font-size:11px;color:var(--muted)">Update the <code style="font-family:var(--mono)">fetch('/api/analyze-audio')</code> URL in the HTML to your deployed backend address.</p>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<script>
+const N=40;
+let mediaRecorder=null,chunks=[],isRecording=false,audioBlob=null,isPlaying=false,mockMode=false;
+
+// Fixed illustrative result for mock mode — same every time, no randomness
+const MOCK_DATA={verdict:'BONAFIDE',risk:'LOW',confidence:96.3,bonafide_score:0.241,spoof_score:-0.027,sep:0.268,eer:0.24,bpcer:1.62,features:{ssl_sep:0.381,fused_sep:0.268,spoof_p99:0.121,bon_p01:0.045,tail_gap:-0.076,b_mu:0.241,s_mu:-0.027}};
+
+const wf=document.getElementById('waveform');
+for(let i=0;i<N;i++){const b=document.createElement('div');b.style.cssText=`flex:1;border-radius:2px;background:rgba(59,130,246,0.2);height:${15+Math.abs(Math.sin(i*0.5))*30}px`;wf.appendChild(b);}
+
+function animateBars(on){
+  [...wf.children].forEach((b,i)=>{
+    if(on){b.style.background='rgba(239,68,68,0.5)';b.style.animation=`wave ${0.4+i%5*0.1}s ${i*0.03}s ease-in-out infinite alternate`;}
+    else{b.style.background='rgba(59,130,246,0.2)';b.style.animation='none';b.style.height=(15+Math.abs(Math.sin(i*0.5))*30)+'px';}
+  });
+}
+
+function switchTab(n){
+  const ns=['demo','pipeline','results'];
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',ns[i]===n));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+n).classList.add('active');
+}
+
+function enableMock(){
+  mockMode=true;
+  document.getElementById('mockBanner').style.display='flex';
+  document.getElementById('mockToggle').checked=true;
+  document.getElementById('mockHint').style.display='none';
+  document.getElementById('errorBox').style.display='none';
+}
+
+function toggleMock(on){
+  mockMode=on;
+  document.getElementById('mockBanner').style.display=on?'flex':'none';
+  if(!on){document.getElementById('mockHint').style.display='';document.getElementById('resultArea').innerHTML='';}
+}
+
+async function toggleRecord(){
+  if(!isRecording){
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      chunks=[];
+      mediaRecorder=new MediaRecorder(stream);
+      mediaRecorder.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
+      mediaRecorder.onstop=()=>{
+        audioBlob=new Blob(chunks,{type:'audio/webm'});
+        setAudio(audioBlob,'live_recording.webm');
+        stream.getTracks().forEach(t=>t.stop());
+      };
+      mediaRecorder.start();isRecording=true;
+      document.getElementById('recBtn').innerHTML='⏹ Stop recording';
+      document.getElementById('recBtn').className='btn danger';
+      animateBars(true);
+    }catch{showError('Microphone access denied. Allow microphone permissions in your browser settings.');}
+  }else{
+    mediaRecorder.stop();isRecording=false;
+    document.getElementById('recBtn').innerHTML='🎙 Record voice';
+    document.getElementById('recBtn').className='btn';
+    animateBars(false);
+  }
+}
+
+function handleFile(e){const f=e.target.files[0];if(!f)return;audioBlob=f;setAudio(f,f.name);}
+
+function setAudio(blob,name){
+  document.getElementById('audioEl').src=URL.createObjectURL(blob);
+  document.getElementById('audioName').textContent=name;
+  document.getElementById('audioPreview').style.display='flex';
+  document.getElementById('analyzeBtn').disabled=false;
+  document.getElementById('errorBox').style.display='none';
+  document.getElementById('resultArea').innerHTML='';
+}
+
+function togglePlay(){
+  const el=document.getElementById('audioEl');
+  if(isPlaying){el.pause();isPlaying=false;document.getElementById('playBtn').textContent='▶';}
+  else{el.play();isPlaying=true;document.getElementById('playBtn').textContent='⏸';}
+}
+function onAudioEnd(){isPlaying=false;document.getElementById('playBtn').textContent='▶';}
+
+function showError(msg){const el=document.getElementById('errorBox');el.textContent=msg;el.style.display='block';}
+
+async function analyze(){
+  if(!audioBlob){showError('Record or upload audio first.');return;}
+  document.getElementById('errorBox').style.display='none';
+  const btn=document.getElementById('analyzeBtn');
+  btn.innerHTML='<span class="spinner">⟳</span> Analyzing…';
+  btn.disabled=true;
+  document.getElementById('resultArea').innerHTML='';
+
+  try{
+    if(mockMode){
+      await new Promise(r=>setTimeout(r,1400));
+      renderResult(MOCK_DATA,true);
+      return;
+    }
+    // Real backend — no fallback randomness
+    let resp;
+    try{
+      const fd=new FormData();
+      fd.append('audio',audioBlob,'sample.webm');
+      resp=await fetch('/api/analyze-audio',{method:'POST',body:fd});
+    }catch{
+      showError('Backend is not running. Start the Sentinel API server (uvicorn backend:app --port 8000) and try again. Or enable mock demo mode above.');
+      return;
+    }
+    if(!resp.ok){showError(`Server error ${resp.status}: check the backend logs.`);return;}
+    renderResult(await resp.json(),false);
+  }finally{
+    btn.innerHTML='Analyze Voice';
+    btn.disabled=false;
+  }
+}
+
+function renderResult(d,isMock){
+  const bon=d.verdict==='BONAFIDE';
+  const col=bon?'var(--green)':'var(--red)';
+  const f=d.features;
+  const bars=[
+    {label:'Bonafide score',value:d.bonafide_score,max:0.5,color:'var(--green)'},
+    {label:'Spoof score',value:d.spoof_score,max:0.5,color:'var(--red)'},
+    {label:'SSL separation',value:f.ssl_sep,max:0.5,color:'#818cf8'},
+    {label:'Fused separation',value:f.fused_sep,max:0.5,color:'#a78bfa'},
+  ].map(b=>{
+    const pct=(Math.min(100,Math.abs(b.value)/b.max*100)).toFixed(1);
+    return `<div class="score-section"><div class="score-label"><span>${b.label}</span><span style="color:${b.color}">${b.value>=0?'+':''}${b.value.toFixed(3)}</span></div><div class="score-track"><div class="score-fill" style="width:0%;background:${b.color}" data-pct="${pct}"></div></div></div>`;
+  }).join('');
+
+  const mockNote=isMock?`<div class="mock-result-note">📊 Mock demo mode — fixed illustrative result. Connect the Sentinel API server for real model inference.</div>`:'';
+
+  document.getElementById('resultArea').innerHTML=`
+  <div class="result-card ${bon?'bonafide':'spoof'}">
+    <div class="verdict-row">
+      <div class="verdict-icon ${bon?'bonafide':'spoof'}">${bon?'✅':'🚫'}</div>
+      <div>
+        <div class="verdict-label ${bon?'bonafide':'spoof'}">${bon?'Genuine voice':'Spoof detected'}</div>
+        <div class="verdict-sub">Risk: ${d.risk} · EER: ${d.eer.toFixed(2)}% · BPCER: ${d.bpcer.toFixed(2)}%</div>
+      </div>
+      <div class="confidence-ring">
+        <div class="confidence-val ${bon?'bonafide':'spoof'}">${d.confidence.toFixed(1)}%</div>
+        <div class="confidence-lbl">Confidence</div>
+      </div>
+    </div>
+    <div class="metrics-grid">
+      <div class="metric-chip"><div class="val" style="color:${col}">${d.bonafide_score>=0?'+':''}${d.bonafide_score.toFixed(3)}</div><div class="lbl">Bonafide score</div></div>
+      <div class="metric-chip"><div class="val">${d.spoof_score>=0?'+':''}${d.spoof_score.toFixed(3)}</div><div class="lbl">Spoof score</div></div>
+      <div class="metric-chip"><div class="val">${d.sep.toFixed(3)}</div><div class="lbl">Separation</div></div>
+      <div class="metric-chip"><div class="val">${d.bpcer.toFixed(2)}%</div><div class="lbl">BPCER</div></div>
+    </div>
+    <div style="margin-bottom:1rem">${bars}</div>
+    <div class="tail-box">
+      <div class="tail-item"><div class="val">${f.spoof_p99.toFixed(3)}</div><div class="lbl">Spoof p99</div></div>
+      <div class="tail-item"><div class="val">${f.bon_p01.toFixed(3)}</div><div class="lbl">Bonafide p01</div></div>
+      <div class="tail-item"><div class="val" style="color:${f.tail_gap>=0?'var(--green)':'var(--red)'}">${f.tail_gap.toFixed(3)}</div><div class="lbl">Tail gap</div></div>
+    </div>
+    ${mockNote}
+  </div>`;
+  setTimeout(()=>{document.querySelectorAll('.score-fill').forEach(el=>{el.style.width=el.dataset.pct+'%';});},50);
+}
+</script>
+</body>
+</html>
