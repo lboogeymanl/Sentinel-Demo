@@ -115,7 +115,7 @@
     <h1>Sentinel</h1>
     <p>Neural voice authentication — audio deepfake detection</p>
   </div>
-  <div class="badge"><span class="dot"></span> WavLM Large · ASVspoof 2019</div>
+  <div class="badge"><span class="dot"></span> WavLM Base+ · 4-Scorer Ensemble</div>
 </header>
 
 <div class="mock-banner" id="mockBanner" style="display:none">
@@ -181,22 +181,22 @@
     <div class="step">
       <div class="step-num" style="background:rgba(139,92,246,0.15);color:#a78bfa">3</div>
       <div>
-        <div class="step-title">WavLM Large backbone</div>
-        <div class="step-desc">24-layer transformer with 1024-dimensional hidden states (317M parameters). Permanently frozen weights prevent encoder collapse during fine-tuning. LayerFusion across all hidden states. MeanStd pooling produces a 3072-dimensional utterance embedding with pairwise cosine verified below 0.88 each epoch.</div>
+        <div class="step-title">WavLM Base+ backbone (×4 scorers)</div>
+        <div class="step-desc">12-layer transformer, 768-dimensional hidden states (~94M parameters). Four independent scorer checkpoints trained on different data mixtures. SSL backbone unfrozen at epoch 5 of the final distillation pass (head_lr=5e-5, ssl_lr=5e-7). Weighted pooling over transformer layers produces the utterance embedding.</div>
       </div>
     </div>
     <div class="step">
       <div class="step-num" style="background:rgba(245,158,11,0.15);color:#fbbf24">4</div>
       <div>
-        <div class="step-title">SSL / IAIF fixed fusion</div>
-        <div class="step-desc">The stable demo checkpoint uses fixed fusion: 95% WavLM SSL embedding and 5% IAIF-inspired physiological embedding. Debiased pooling removes the common speech direction before head projection. Final embedding is L2-normalized to the unit hypersphere. Trainable gated fusion and auxiliary raw/spectrogram/GAT branches remain experimental and are not used in this checkpoint.</div>
+        <div class="step-title">Meta MLP calibration</div>
+        <div class="step-desc">Each scorer produces a cosine similarity score against the bonafide class centroid. A 15-feature vector (4 raw scores + max, min, mean, std, range, 6 pairwise absolute differences) feeds a 3-layer MLP (128→64→32→2) trained with early stopping. Output is P(bonafide) ∈ [0,1]. The meta MLP corrects systematic biases between scorers trained on different domains.</div>
       </div>
     </div>
     <div class="step">
       <div class="step-num" style="background:rgba(239,68,68,0.15);color:#f87171">5</div>
       <div>
-        <div class="step-title">AAM-Softmax classifier</div>
-        <div class="step-desc">Additive Angular Margin loss with 3 subcenters per class, scale=20, asymmetric margins (m_spoof=0.03, m_bonafide=0.005). Spoof tail cap loss suppresses high-scoring outliers. Primary metrics: EER and BPCER at strict FAR operating points (0.01%, 0.001%).</div>
+        <div class="step-title">ArcFace + ensemble decision</div>
+        <div class="step-desc">Each scorer uses ArcFace (AAM-Softmax) with 2 subcenters per class, scale=32. Distillation loss combines cross-entropy, teacher soft-label BCE, and pairwise ranking margin (λ_rank=0.30, λ_teach=0.30, hard-sample weight=3.0). Final decision: P(bonafide) threshold at EER operating point. Primary metrics: EER and BPCER@APCER operating points.</div>
       </div>
     </div>
   </div>
@@ -208,28 +208,28 @@
     <div class="card">
       <div class="card-title">Training Setup</div>
       <table class="info-table">
-        <tr><td>Dataset</td><td>ASVspoof 2019 LA</td></tr>
-        <tr><td>Backbone</td><td>WavLM Large 317M</td></tr>
-        <tr><td>SSL status</td><td>Frozen (999 epochs)</td></tr>
-        <tr><td>Batch (bon + spo)</td><td>2576 + 2576</td></tr>
-        <tr><td>Optimizer</td><td>AdamW + AMP</td></tr>
-        <tr><td>Grad clip</td><td>max_norm 3.0</td></tr>
-        <tr><td>Head LR</td><td>2e-5</td></tr>
-        <tr><td>AAM subcenters</td><td>K = 3</td></tr>
-        <tr><td>AAM scale</td><td>20.0</td></tr>
+        <tr><td>Dataset</td><td>ASVspoof + custom + FoR-norm</td></tr>
+        <tr><td>Backbone</td><td>WavLM Base+ 94M</td></tr>
+        <tr><td>SSL status</td><td>Unfrozen at epoch 5</td></tr>
+        <tr><td>Scorers</td><td>4 (ensemble)</td></tr>
+        <tr><td>Optimizer</td><td>AdamW + grad accum ×4</td></tr>
+        <tr><td>Grad clip</td><td>max_norm 1.0</td></tr>
+        <tr><td>Head LR / SSL LR</td><td>5e-5 / 5e-7</td></tr>
+        <tr><td>Distill epochs</td><td>15 (v4_for)</td></tr>
+        <tr><td>Meta MLP</td><td>128→64→32→2</td></tr>
       </table>
     </div>
     <div class="card">
       <div class="card-title">Best Checkpoint Results</div>
       <table class="info-table">
-        <tr><td>EER</td><td style="color:var(--green)">0.24%</td></tr>
-        <tr><td>BPCER @ FAR=0.01%</td><td style="color:var(--green)">1.62%</td></tr>
-        <tr><td>Separation</td><td>0.269</td></tr>
-        <tr><td>B_mu (bonafide mean)</td><td>0.242</td></tr>
-        <tr><td>S_mu (spoof mean)</td><td>-0.028</td></tr>
-        <tr><td>Spoof p99</td><td>0.121</td></tr>
-        <tr><td>Score std</td><td>0.093</td></tr>
-        <tr><td>GLOBAL COS bon-spo</td><td>0.733</td></tr>
+        <tr><td>EER (1200-file eval)</td><td style="color:var(--green)">2.25%</td></tr>
+        <tr><td>BPCER @ APCER 1%</td><td style="color:var(--green)">3.67%</td></tr>
+        <tr><td>BPCER @ APCER 5%</td><td style="color:var(--green)">2.00%</td></tr>
+        <tr><td>APP folder accuracy</td><td style="color:var(--green)">91.7%</td></tr>
+        <tr><td>FoR-fake APCER</td><td style="color:var(--green)">1.0%</td></tr>
+        <tr><td>Noisy bonafide BPCER</td><td style="color:var(--green)">1.5%</td></tr>
+        <tr><td>Specialist s2 gap</td><td>+1.428</td></tr>
+        <tr><td>Best checkpoint</td><td>DISTILL_v4_for.pt</td></tr>
       </table>
     </div>
   </div>
@@ -244,8 +244,13 @@
 
 app = <span class="fn">FastAPI</span>()
 app.<span class="fn">add_middleware</span>(CORSMiddleware, allow_origins=[<span class="st">"*"</span>], allow_methods=[<span class="st">"*"</span>])
-model = <span class="fn">load_sentinel_checkpoint</span>(<span class="st">"checkpoints/sentinel_v1_p1_iaif5_tailpolish_LA_best.pt"</span>)
-model.<span class="fn">eval</span>()
+scorers = <span class="fn">load_scorer_ensemble</span>([
+    <span class="st">"checkpoints/FOR_HEADONLY_EER8.67_BPCER35.26.pt"</span>,
+    <span class="st">"checkpoints/MIXED_FAST_EER8.56_BPCER31.96_ASV0.30.pt"</span>,
+    <span class="st">"checkpoints/DISTILL_v4_for.pt"</span>,       <span class="cm"># specialist (best)</span>
+    <span class="st">"checkpoints/CUSTOM_BASE_EER10_BPCER80.pt"</span>,
+])
+meta_mlp = <span class="fn">pickle.load</span>(<span class="fn">open</span>(<span class="st">"checkpoints/meta_mlp_v11_for.pkl"</span>, <span class="st">"rb"</span>))
 
 <span class="fn">@app.post</span>(<span class="st">"/api/analyze-audio"</span>)
 <span class="kw">async def</span> <span class="fn">analyze</span>(audio: UploadFile):
@@ -254,12 +259,13 @@ model.<span class="fn">eval</span>()
     <span class="kw">if</span> sr != 16000:
         wav = torchaudio.functional.<span class="fn">resample</span>(wav, sr, 16000)
     wav = wav.<span class="fn">mean</span>(0)[:64000]
-    <span class="kw">with</span> torch.<span class="fn">no_grad</span>():
-        score, sep = model.<span class="fn">infer</span>(wav.<span class="fn">unsqueeze</span>(0))
-    score = <span class="fn">float</span>(score)
-    <span class="kw">return</span> {<span class="st">"verdict"</span>:<span class="st">"BONAFIDE"</span> <span class="kw">if</span> score>0 <span class="kw">else</span> <span class="st">"SPOOF"</span>,<span class="st">"risk"</span>:<span class="st">"LOW"</span> <span class="kw">if</span> score>0 <span class="kw">else</span> <span class="st">"HIGH"</span>,
-            <span class="st">"confidence"</span>:<span class="fn">round</span>(<span class="fn">min</span>(99.9,<span class="fn">abs</span>(score)*250),1),<span class="st">"bonafide_score"</span>:score,
-            <span class="st">"spoof_score"</span>:-score,<span class="st">"sep"</span>:<span class="fn">float</span>(sep),<span class="st">"eer"</span>:0.24,<span class="st">"bpcer"</span>:1.62}
+    raw_scores = <span class="fn">score_ensemble</span>(scorers, wav)   <span class="cm"># [s0,s1,s2,s3]</span>
+    p_bon = <span class="fn">float</span>(meta_mlp.<span class="fn">predict_proba</span>(<span class="fn">build_features</span>(raw_scores))[0][0])
+    verdict = <span class="st">"BONAFIDE"</span> <span class="kw">if</span> p_bon >= 0.929 <span class="kw">else</span> <span class="st">"SPOOF"</span>
+    <span class="kw">return</span> {<span class="st">"verdict"</span>: verdict, <span class="st">"risk"</span>: <span class="st">"LOW"</span> <span class="kw">if</span> verdict==<span class="st">"BONAFIDE"</span> <span class="kw">else</span> <span class="st">"HIGH"</span>,
+            <span class="st">"confidence"</span>: <span class="fn">round</span>(<span class="fn">min</span>(99.9, p_bon*100 <span class="kw">if</span> verdict==<span class="st">"BONAFIDE"</span> <span class="kw">else</span> (1-p_bon)*100), 1),
+            <span class="st">"bonafide_score"</span>: raw_scores[2], <span class="st">"spoof_score"</span>: -raw_scores[2],
+            <span class="st">"sep"</span>: raw_scores[2]-raw_scores[1], <span class="st">"eer"</span>: 2.25, <span class="st">"bpcer"</span>: 3.67}
 
 <span class="cm"># uvicorn backend:app --port 8000</span>
     </div>
@@ -291,7 +297,7 @@ const N=40;
 let mediaRecorder=null,chunks=[],isRecording=false,audioBlob=null,isPlaying=false,mockMode=false;
 
 // Fixed illustrative result for mock mode — same every time, no randomness
-const MOCK_DATA={verdict:'BONAFIDE',risk:'LOW',confidence:96.3,bonafide_score:0.241,spoof_score:-0.027,sep:0.268,eer:0.24,bpcer:1.62,features:{ssl_sep:0.381,fused_sep:0.268,spoof_p99:0.121,bon_p01:0.045,tail_gap:-0.076,b_mu:0.241,s_mu:-0.027}};
+const MOCK_DATA={verdict:'BONAFIDE',risk:'LOW',confidence:97.4,bonafide_score:0.717,spoof_score:-0.717,sep:0.662,eer:2.25,bpcer:3.67,features:{ssl_sep:1.428,fused_sep:0.662,spoof_p99:0.075,bon_p01:0.867,tail_gap:0.792,b_mu:0.916,s_mu:0.065}};
 
 const wf=document.getElementById('waveform');
 for(let i=0;i<N;i++){const b=document.createElement('div');b.style.cssText=`flex:1;border-radius:2px;background:rgba(59,130,246,0.2);height:${15+Math.abs(Math.sin(i*0.5))*30}px`;wf.appendChild(b);}
